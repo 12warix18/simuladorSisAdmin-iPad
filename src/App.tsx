@@ -16,6 +16,7 @@ import {
   Puzzle,
   Search,
   Terminal as TerminalIcon,
+  User,
   X,
 } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
@@ -23,6 +24,7 @@ import { LabGuidePanel } from './components/LabGuidePanel';
 import { ScriptEditorPane } from './components/ScriptEditorPane';
 import { TerminalPane } from './components/TerminalPane';
 import { useSimSync } from './hooks/useSimSync';
+import { getActiveUser } from './services/userProfiles';
 import { webLabManager } from './services/webLabManager';
 import type { LevelFilter, OsFilter, TrackFilter } from './types';
 
@@ -49,6 +51,9 @@ const StatsView = lazy(() =>
 );
 const TrainingHubView = lazy(() =>
   import('./components/TrainingHubView').then((m) => ({ default: m.TrainingHubView }))
+);
+const UserSyncModal = lazy(() =>
+  import('./components/UserSyncModal').then((m) => ({ default: m.UserSyncModal }))
 );
 
 function ViewFallback() {
@@ -152,6 +157,8 @@ function MainWorkspace() {
     subscribeTerminalOutput,
     updatePreferences,
     refreshStats,
+    syncFromStore,
+    switchUserStorage,
     resetStats,
     importStats,
     startChaos,
@@ -169,6 +176,8 @@ function MainWorkspace() {
   const [mode, setMode] = useState<'labs' | 'incidents' | 'training' | 'roadmaps' | 'practice' | 'exam' | 'stats'>('labs');
   const [rightTab, setRightTab] = useState<'terminal' | 'editor' | 'topology'>('terminal');
   const [showExplainer, setShowExplainer] = useState(false);
+  const [showUserSync, setShowUserSync] = useState(false);
+  const [activeUser, setActiveUser] = useState(() => getActiveUser());
   const [labSearch, setLabSearch] = useState('');
 
   useEffect(() => {
@@ -302,6 +311,21 @@ function MainWorkspace() {
               Estadísticas
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowUserSync(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            title="Cambiar de perfil o sincronizar progreso con GitHub (iPad ↔ PC)"
+          >
+            <User className="h-3.5 w-3.5 text-sky-400" />
+            <span>{activeUser.name}</span>
+            <span
+              className={`h-2 w-2 rounded-full ${
+                activeUser.githubSync?.gistId ? 'bg-emerald-400' : 'bg-slate-500'
+              }`}
+            />
+          </button>
 
           <button
             onClick={() => openPopout('terminal', 'sysadmin-terminal-win')}
@@ -720,6 +744,22 @@ function MainWorkspace() {
           <CommandExplainerModal
             onClose={() => setShowExplainer(false)}
             onTryCommand={handleTryCheatCommand}
+          />
+        </Suspense>
+      )}
+
+      {showUserSync && (
+        <Suspense fallback={null}>
+          <UserSyncModal
+            onClose={() => setShowUserSync(false)}
+            onUserChanged={(user, storageKey) => {
+              setActiveUser(user);
+              switchUserStorage(storageKey);
+            }}
+            onSynced={() => {
+              setActiveUser(getActiveUser());
+              syncFromStore();
+            }}
           />
         </Suspense>
       )}

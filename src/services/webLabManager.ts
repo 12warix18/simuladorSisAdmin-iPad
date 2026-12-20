@@ -162,6 +162,18 @@ export class WebLabManager {
     this.hydrateFromStore();
   }
 
+  public switchStorageKey(storageKey: string): void {
+    this.store.setStorageKey(storageKey);
+    this.activeChaosScenario = undefined;
+    this.activeIncidentScenario = undefined;
+    this.incidentHintsUsed = 0;
+    this.linuxSim = undefined;
+    this.windowsSim = undefined;
+    const data = this.store.getData();
+    this.activeLabId = data.lastSession.activeLabId || LABS[0].id;
+    this.hydrateFromStore();
+  }
+
   public hydrateFromStore(): void {
     const data = this.store.reload();
     const rt = data.runtime;

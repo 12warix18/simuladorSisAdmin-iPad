@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { storageKeyForUser } from '../services/browserStore';
+import { syncUserWithGitHub } from '../services/githubSync';
+import { getActiveUser } from '../services/userProfiles';
 import { webLabManager } from '../services/webLabManager';
 import type { LabSummary, SessionState, UsageStats, UserPreferences } from '../types';
 
@@ -33,6 +36,32 @@ export function useSimSync(trackStudyTime = false) {
     setPreferences(data.preferences);
     setStats({ ...data.stats });
   }, []);
+
+  const switchUserStorage = useCallback(
+    (storageKey: string) => {
+      webLabManager.switchStorageKey(storageKey);
+      const data = webLabManager.store.getData();
+      setSession(webLabManager.getSessionState());
+      setPreferences(data.preferences);
+      setStats({ ...data.stats });
+      setTopologyRevision((r) => r + 1);
+      channelRef.current?.postMessage({ type: 'state-changed' });
+    },
+    []
+  );
+
+  useEffect(() => {
+    const active = getActiveUser();
+    const expectedKey = storageKeyForUser(active.id);
+    if (webLabManager.store.getStorageKey() !== expectedKey) {
+      switchUserStorage(expectedKey);
+    }
+    if (active.githubSync?.autoSync && active.githubSync?.token && typeof navigator !== 'undefined' && navigator.onLine) {
+      void syncUserWithGitHub(active).then((res) => {
+        if (res.ok) syncFromStore();
+      });
+    }
+  }, [switchUserStorage, syncFromStore]);
 
   const postSync = useCallback((msg: SyncBroadcast) => {
     channelRef.current?.postMessage(msg);
@@ -291,6 +320,8 @@ export function useSimSync(trackStudyTime = false) {
     announcePopout,
     updatePreferences,
     refreshStats,
+    syncFromStore,
+    switchUserStorage,
     resetStats,
     importStats,
     startChaos,

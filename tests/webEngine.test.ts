@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import {
+  BrowserStore,
+  createEmptyWebStore,
+  mergeWebStores,
+  storageKeyForUser,
+} from '../src/services/browserStore';
 import { BASH_COMMANDS } from '../src/data/bashCommands';
 import { explainCommand } from '../src/data/commandExplainer';
 import {
@@ -1953,4 +1959,45 @@ test('PBQ grader, SM-2 Flashcards, Multi-Node prompt, Live Topology, and Readine
   assert.ok(mgr.listEditableFiles().includes('/lab/raw_events.log'));
   mgr.writeEditableFile('/lab/custom_note.txt', 'edited');
   assert.equal(mgr.readEditableFile('/lab/custom_note.txt'), 'edited');
+});
+
+test('mergeWebStores merges cross-device progress idempotently and isolates user storage keys', () => {
+  const local = createEmptyWebStore('lab-1');
+  local.stats.totalStudySeconds = 120;
+  local.stats.labProgress['lab-a'] = {
+    labId: 'lab-a',
+    attempts: 2,
+    completed: true,
+    lastPracticedAt: '2026-12-19T10:00:00Z',
+    firstCompletedAt: '2026-12-19T10:00:00Z',
+    passedChecks: 3,
+    totalChecks: 3,
+  };
+  local.stats.solvedIncidentIds = ['INC-101'];
+
+  const remote = createEmptyWebStore('lab-1');
+  remote.stats.totalStudySeconds = 300;
+  remote.stats.labProgress['lab-b'] = {
+    labId: 'lab-b',
+    attempts: 1,
+    completed: true,
+    lastPracticedAt: '2026-12-20T10:00:00Z',
+    firstCompletedAt: '2026-12-20T10:00:00Z',
+    passedChecks: 4,
+    totalChecks: 4,
+  };
+  remote.stats.solvedIncidentIds = ['INC-101', 'INC-102'];
+
+  const merged = mergeWebStores(local, remote, 'lab-1');
+  assert.equal(merged.stats.totalStudySeconds, 300);
+  assert.equal(merged.stats.labProgress['lab-a']?.completed, true);
+  assert.equal(merged.stats.labProgress['lab-b']?.completed, true);
+  assert.deepEqual(merged.stats.solvedIncidentIds, ['INC-101', 'INC-102']);
+
+  const store = new BrowserStore('lab-1');
+  store.addStudySeconds(60);
+  store.setStorageKey(storageKeyForUser('ipad-user'));
+  assert.equal(store.getData().stats.totalStudySeconds, 0);
+  store.setStorageKey(storageKeyForUser('default'));
+  assert.equal(store.getData().stats.totalStudySeconds, 60);
 });

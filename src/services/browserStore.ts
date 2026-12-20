@@ -12,7 +12,129 @@ import type {
   UserPreferences,
 } from '../types';
 
-const STORAGE_KEY = 'sysadmin-sim-web-v1';
+export const DEFAULT_STORAGE_KEY = 'sysadmin-sim-web-v1';
+
+export function storageKeyForUser(userId: string): string {
+  return userId === 'default' ? DEFAULT_STORAGE_KEY : `${DEFAULT_STORAGE_KEY}:user:${userId}`;
+}
+
+export function mergeWebStores(
+  local: PersistedWebStore,
+  remote: Partial<PersistedWebStore>,
+  defaultLabId: string
+): PersistedWebStore {
+  const base = createEmptyWebStore(defaultLabId);
+  const rStats = remote.stats ?? base.stats;
+  const lStats = local.stats;
+
+  // Merge labProgress
+  const labProgress: UsageStats['labProgress'] = { ...lStats.labProgress };
+  for (const [labId, rProg] of Object.entries(rStats.labProgress ?? {})) {
+    const lProg = labProgress[labId];
+    if (!lProg) {
+      labProgress[labId] = rProg;
+    } else {
+      const completed = Boolean(lProg.completed || rProg.completed);
+      const lastPracticedAt =
+        lProg.lastPracticedAt >= rProg.lastPracticedAt ? lProg.lastPracticedAt : rProg.lastPracticedAt;
+      const firstCompletedAt = lProg.firstCompletedAt ?? rProg.firstCompletedAt;
+      labProgress[labId] = {
+        labId: lProg.labId || rProg.labId || labId,
+        attempts: Math.max(lProg.attempts, rProg.attempts),
+        completed,
+        lastPracticedAt,
+        ...(firstCompletedAt ? { firstCompletedAt } : {}),
+        passedChecks: Math.max(lProg.passedChecks ?? 0, rProg.passedChecks ?? 0),
+        totalChecks: Math.max(lProg.totalChecks ?? 0, rProg.totalChecks ?? 0),
+      };
+    }
+  }
+
+  // Merge flashcardProgress (latest review wins)
+  const flashcardProgress: Record<string, FlashcardReviewState> = {
+    ...(lStats.flashcardProgress ?? {}),
+  };
+  for (const [cardId, rCard] of Object.entries(rStats.flashcardProgress ?? {})) {
+    const lCard = flashcardProgress[cardId];
+    if (!lCard || (rCard.lastReviewedAt ?? '') > (lCard.lastReviewedAt ?? '')) {
+      flashcardProgress[cardId] = rCard;
+    }
+  }
+
+  // Merge practiceProgress (keep higher progress / latest attempt)
+  const practiceProgress: NonNullable<UsageStats['practiceProgress']> = {
+    ...(lStats.practiceProgress ?? {}),
+  };
+  for (const [secId, rSec] of Object.entries(rStats.practiceProgress ?? {})) {
+    const lSec = practiceProgress[secId];
+    if (!lSec) {
+      practiceProgress[secId] = rSec;
+    } else {
+      practiceProgress[secId] = {
+        sectionId: lSec.sectionId || rSec.sectionId || secId,
+        attempts: Math.max(lSec.attempts, rSec.attempts),
+        bestCorrect: Math.max(lSec.bestCorrect, rSec.bestCorrect),
+        total: Math.max(lSec.total, rSec.total),
+        bestPercentage: Math.max(lSec.bestPercentage, rSec.bestPercentage),
+        completed: Boolean(lSec.completed || rSec.completed),
+        lastPracticedAt: lSec.lastPracticedAt >= rSec.lastPracticedAt ? lSec.lastPracticedAt : rSec.lastPracticedAt,
+      };
+    }
+  }
+
+  // Merge examHistory deduplicated by id
+  const examMap = new Map<string, ExamAttemptRecord>();
+  for (const ex of [...(lStats.examHistory ?? []), ...(rStats.examHistory ?? [])]) {
+    if (!examMap.has(ex.id)) examMap.set(ex.id, ex);
+  }
+  const examHistory = Array.from(examMap.values())
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 50);
+
+  const unionStrings = (a?: string[], b?: string[]): string[] =>
+    Array.from(new Set([...(a ?? []), ...(b ?? [])]));
+
+  // Merge customPracticeSets by id
+  const customMap = new Map<string, CustomPracticeSet>();
+  for (const s of [...(local.customPracticeSets ?? []), ...(remote.customPracticeSets ?? [])]) {
+    if (!customMap.has(s.id)) customMap.set(s.id, s);
+  }
+
+  const lastActivityAt =
+    (lStats.lastActivityAt ?? '') >= (rStats.lastActivityAt ?? '')
+      ? lStats.lastActivityAt
+      : rStats.lastActivityAt;
+
+  return {
+    preferences: local.preferences,
+    lastSession:
+      (local.lastSession.updatedAt ?? '') >= (remote.lastSession?.updatedAt ?? '')
+        ? local.lastSession
+        : { ...base.lastSession, ...remote.lastSession },
+    draftsByLab: { ...(remote.draftsByLab ?? {}), ...local.draftsByLab },
+    stats: {
+      totalStudySeconds: Math.max(lStats.totalStudySeconds, rStats.totalStudySeconds ?? 0),
+      labStartsCount: Math.max(lStats.labStartsCount, rStats.labStartsCount ?? 0),
+      scriptsExecutedCount: Math.max(lStats.scriptsExecutedCount, rStats.scriptsExecutedCount ?? 0),
+      chaosSolvedCount: Math.max(lStats.chaosSolvedCount ?? 0, rStats.chaosSolvedCount ?? 0),
+      incidentsSolvedCount: Math.max(
+        lStats.incidentsSolvedCount ?? 0,
+        rStats.incidentsSolvedCount ?? 0
+      ),
+      solvedIncidentIds: unionStrings(lStats.solvedIncidentIds, rStats.solvedIncidentIds),
+      pbqSolvedIds: unionStrings(lStats.pbqSolvedIds, rStats.pbqSolvedIds),
+      flashcardProgress,
+      labProgress,
+      examHistory,
+      wrongQuestionIds: unionStrings(lStats.wrongQuestionIds, rStats.wrongQuestionIds),
+      practiceProgress,
+      practiceWrongIds: unionStrings(lStats.practiceWrongIds, rStats.practiceWrongIds),
+      ...(lastActivityAt ? { lastActivityAt } : {}),
+    },
+    customPracticeSets: Array.from(customMap.values()),
+    runtime: local.runtime ?? remote.runtime,
+  };
+}
 
 export interface RuntimeSnapshot {
   activeLabId: string;
@@ -90,13 +212,25 @@ class MemoryStorage implements StorageLike {
 export class BrowserStore {
   private storage: StorageLike;
   private defaultLabId: string;
+  private storageKey: string;
   private data: PersistedWebStore;
 
-  constructor(defaultLabId: string, storage?: StorageLike) {
+  constructor(defaultLabId: string, storage?: StorageLike, storageKey = DEFAULT_STORAGE_KEY) {
     this.defaultLabId = defaultLabId;
+    this.storageKey = storageKey;
     this.storage =
       storage ?? (typeof window !== 'undefined' && window.localStorage ? window.localStorage : new MemoryStorage());
     this.data = this.load();
+  }
+
+  public getStorageKey(): string {
+    return this.storageKey;
+  }
+
+  public setStorageKey(key: string): PersistedWebStore {
+    this.storageKey = key;
+    this.data = this.load();
+    return this.data;
   }
 
   public reload(): PersistedWebStore {
@@ -106,7 +240,7 @@ export class BrowserStore {
 
   private load(): PersistedWebStore {
     try {
-      const raw = this.storage.getItem(STORAGE_KEY);
+      const raw = this.storage.getItem(this.storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedWebStore>;
         const base = createEmptyWebStore(this.defaultLabId);
@@ -140,7 +274,7 @@ export class BrowserStore {
 
   private save(): void {
     try {
-      this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      this.storage.setItem(this.storageKey, JSON.stringify(this.data));
     } catch {
       // ignore storage quota edge cases
     }

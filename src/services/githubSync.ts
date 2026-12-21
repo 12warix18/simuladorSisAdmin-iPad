@@ -10,6 +10,16 @@ export interface GitHubSyncResult {
   message: string;
 }
 
+function normalizeGistId(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.includes('/')) {
+    const parts = trimmed.split('/').filter(Boolean);
+    return parts[parts.length - 1]?.split('#')[0]?.split('?')[0] ?? trimmed;
+  }
+  return trimmed;
+}
+
 function gistFilenameForUser(user: UserProfile): string {
   return `sysadmin-sim-${user.id}.json`;
 }
@@ -36,12 +46,13 @@ export async function syncUserWithGitHub(
 
   try {
     let localData = webLabManager.store.getData();
-    let gistId = cfg.gistId.trim();
+    let gistId = normalizeGistId(cfg.gistId);
 
     if (gistId) {
       const getRes = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
         method: 'GET',
         headers,
+        cache: 'no-store',
       });
       if (!getRes.ok) {
         if (getRes.status === 401 || getRes.status === 403) {
@@ -53,14 +64,23 @@ export async function syncUserWithGitHub(
         return { ok: false, message: `Error de GitHub al leer el Gist (${getRes.status}).` };
       }
       const gistJson = (await getRes.json()) as {
-        files?: Record<string, { content?: string }>;
+        files?: Record<string, { content?: string; truncated?: boolean; raw_url?: string }>;
       };
-      const remoteFile = gistJson.files?.[filename];
-      if (remoteFile?.content) {
+      const filesMap = gistJson.files ?? {};
+      const fallbackKey = Object.keys(filesMap).find((k) => k.startsWith('sysadmin-sim-') && k.endsWith('.json'));
+      const remoteFile = filesMap[filename] ?? (fallbackKey ? filesMap[fallbackKey] : undefined);
+      if (remoteFile) {
         try {
-          const remoteParsed = JSON.parse(remoteFile.content) as Partial<PersistedWebStore>;
-          localData = mergeWebStores(localData, remoteParsed, webLabManager.activeLabId);
-          webLabManager.store.importData(localData);
+          let rawContent = remoteFile.content ?? '';
+          if (remoteFile.truncated && remoteFile.raw_url) {
+            const rawRes = await fetch(remoteFile.raw_url, { cache: 'no-store' });
+            if (rawRes.ok) rawContent = await rawRes.text();
+          }
+          if (rawContent) {
+            const remoteParsed = JSON.parse(rawContent) as Partial<PersistedWebStore>;
+            localData = mergeWebStores(localData, remoteParsed, webLabManager.activeLabId);
+            webLabManager.store.importData(localData);
+          }
         } catch {
           // Si el archivo remoto estaba corrupto, prevalece el local
         }
@@ -119,7 +139,8 @@ export async function syncUserWithGitHub(
       syncedAt,
       message: 'Progreso fusionado y sincronizado con GitHub.',
     };
-  } catch {
-    return { ok: false, message: 'No se pudo conectar con GitHub. Revisa tu conexión.' };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { ok: false, message: `No se pudo conectar con GitHub (${detail}). Revisa tu conexión.` };
   }
 }

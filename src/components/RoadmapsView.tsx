@@ -5,7 +5,7 @@ import type { LabSummary, UsageStats } from '../types';
 interface RoadmapsViewProps {
   labs: LabSummary[];
   stats: UsageStats | null;
-  onOpenLab: (labId: string) => void;
+  onOpenLab: (labId: string, roadmapId?: string) => void;
 }
 
 const ACCENT_CLASSES = {
@@ -88,7 +88,7 @@ export function RoadmapsView({ labs, stats, onOpenLab }: RoadmapsViewProps) {
                 {nextLab && (
                   <button
                     type="button"
-                    onClick={() => onOpenLab(nextLab.id)}
+                    onClick={() => onOpenLab(nextLab.id, roadmap.id)}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition ${colors.btn}`}
                   >
                     <Play className="h-3.5 w-3.5" />
@@ -124,7 +124,7 @@ export function RoadmapsView({ labs, stats, onOpenLab }: RoadmapsViewProps) {
                     <li key={lab.id}>
                       <button
                         type="button"
-                        onClick={() => onOpenLab(lab.id)}
+                        onClick={() => onOpenLab(lab.id, roadmap.id)}
                         className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
                           done
                             ? 'border-emerald-500/30 bg-emerald-950/20 text-slate-200 hover:border-emerald-500/50'

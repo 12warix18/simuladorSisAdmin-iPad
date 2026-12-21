@@ -20,9 +20,10 @@ import {
   X,
 } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { LabGuidePanel } from './components/LabGuidePanel';
+import { LabGuidePanel, type RoadmapContext } from './components/LabGuidePanel';
 import { ScriptEditorPane } from './components/ScriptEditorPane';
 import { TerminalPane } from './components/TerminalPane';
+import { LEARNING_ROADMAPS } from './data/roadmaps';
 import { useSimSync } from './hooks/useSimSync';
 import { getActiveUser } from './services/userProfiles';
 import { webLabManager } from './services/webLabManager';
@@ -178,7 +179,41 @@ function MainWorkspace() {
   const [showExplainer, setShowExplainer] = useState(false);
   const [showUserSync, setShowUserSync] = useState(false);
   const [activeUser, setActiveUser] = useState(() => getActiveUser());
+  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(null);
   const [labSearch, setLabSearch] = useState('');
+
+  const activeRoadmap = activeRoadmapId
+    ? LEARNING_ROADMAPS.find((r) => r.id === activeRoadmapId) ?? null
+    : null;
+  const roadmapStepIdx =
+    activeRoadmap && activeLab ? activeRoadmap.labIds.indexOf(activeLab.id) : -1;
+  const nextRoadmapLabId =
+    activeRoadmap && roadmapStepIdx >= 0 && roadmapStepIdx + 1 < activeRoadmap.labIds.length
+      ? activeRoadmap.labIds[roadmapStepIdx + 1]
+      : null;
+  const roadmapContext: RoadmapContext | null =
+    activeRoadmap && roadmapStepIdx >= 0 && !session.activeChaos && !session.activeIncident
+      ? {
+          roadmapTitle: activeRoadmap.title,
+          stepNumber: roadmapStepIdx + 1,
+          totalSteps: activeRoadmap.labIds.length,
+          hasNext: Boolean(nextRoadmapLabId),
+        }
+      : null;
+
+  const handleNextRoadmapLab = async () => {
+    try {
+      await gradeLab();
+    } catch {
+      // Continuar aunque alguna comprobación falle para no bloquear el avance
+    }
+    if (nextRoadmapLabId) {
+      await startLab(nextRoadmapLabId);
+    } else {
+      setActiveRoadmapId(null);
+      setMode('roadmaps');
+    }
+  };
 
   useEffect(() => {
     if (activeLab?.programmingLanguage && !session.activeChaos && !session.activeIncident) {
@@ -415,7 +450,8 @@ function MainWorkspace() {
             <RoadmapsView
               labs={labs}
               stats={stats}
-              onOpenLab={(labId) => {
+              onOpenLab={(labId, roadmapId) => {
+                setActiveRoadmapId(roadmapId ?? null);
                 setMode('labs');
                 void startLab(labId);
               }}
@@ -642,6 +678,8 @@ function MainWorkspace() {
                 starting={startingLab}
                 grading={grading}
                 lastChecks={session.lastChecks ?? []}
+                roadmapContext={roadmapContext}
+                onNextRoadmapLab={handleNextRoadmapLab}
                 onStartOrReset={() =>
                   session.activeIncident
                     ? void startIncident(session.activeIncident.id)

@@ -1,17 +1,26 @@
 import {
   AlertTriangle,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
   ChevronRight,
   Clock,
   Flame,
   HelpCircle,
+  Map as MapIcon,
   PlayCircle,
   RotateCcw,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ChaosIncident, IncidentTicket, LabCheckResult, LabSummary } from '../types';
+
+export interface RoadmapContext {
+  roadmapTitle: string;
+  stepNumber: number;
+  totalSteps: number;
+  hasNext: boolean;
+}
 
 interface LabGuidePanelProps {
   lab: LabSummary;
@@ -22,6 +31,8 @@ interface LabGuidePanelProps {
   starting: boolean;
   grading: boolean;
   lastChecks: LabCheckResult[];
+  roadmapContext?: RoadmapContext | null;
+  onNextRoadmapLab?: () => Promise<void>;
   onStartOrReset: () => void;
   onRevealIncidentHint?: () => void;
   onGrade: () => Promise<void>;
@@ -36,6 +47,8 @@ export function LabGuidePanel({
   starting,
   grading,
   lastChecks,
+  roadmapContext,
+  onNextRoadmapLab,
   onStartOrReset,
   onRevealIncidentHint,
   onGrade,
@@ -312,6 +325,17 @@ export function LabGuidePanel({
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+      {roadmapContext && (
+        <div className="flex items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-950/30 px-4 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2 text-emerald-200">
+            <MapIcon className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span className="truncate font-medium">{roadmapContext.roadmapTitle}</span>
+          </div>
+          <span className="shrink-0 rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+            Reto {roadmapContext.stepNumber}/{roadmapContext.totalSteps}
+          </span>
+        </div>
+      )}
       <div className="border-b border-slate-800 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded bg-sky-500/20 px-2 py-0.5 font-medium text-sky-300">
@@ -452,7 +476,7 @@ export function LabGuidePanel({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/95 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/95 px-4 py-3">
         <button
           onClick={onStartOrReset}
           disabled={starting}
@@ -471,14 +495,33 @@ export function LabGuidePanel({
           )}
         </button>
 
-        <button
-          onClick={handleGradeClick}
-          disabled={grading}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
-        >
-          <CheckCircle2 className="h-4 w-4" />
-          {grading ? 'Evaluando...' : 'Comprobar Misión'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleGradeClick}
+            disabled={grading}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {grading ? 'Evaluando...' : 'Comprobar Misión'}
+          </button>
+
+          {roadmapContext && onNextRoadmapLab && (
+            <button
+              type="button"
+              onClick={() => void onNextRoadmapLab()}
+              disabled={starting || grading}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              title={
+                roadmapContext.hasNext
+                  ? 'Guardar progreso actual y pasar al siguiente reto de la ruta'
+                  : 'Guardar progreso y volver al resumen de rutas'
+              }
+            >
+              {roadmapContext.hasNext ? 'Siguiente reto' : 'Finalizar ruta'}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

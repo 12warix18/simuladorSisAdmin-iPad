@@ -38,6 +38,8 @@ interface TerminalPaneProps {
   subscribeOutput: (cb: (text: string) => void) => () => void;
   onPopOut?: () => void;
   onRestartLab?: () => void;
+  keyboardFocusMode?: boolean;
+  onToggleKeyboardFocus?: (active?: boolean) => void;
 }
 
 function longestCommonPrefix(items: string[], caseInsensitive = false): string {
@@ -65,8 +67,11 @@ export function TerminalPane({
   subscribeOutput,
   onPopOut,
   onRestartLab,
+  keyboardFocusMode = false,
+  onToggleKeyboardFocus,
 }: TerminalPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const fitAddonRef = useRef<FitAddon | null>(null);
   const onRunRef = useRef(onRunCommand);
   onRunRef.current = onRunCommand;
 
@@ -97,6 +102,7 @@ export function TerminalPane({
   const terminalActionsRef = useRef<{
     insertText: (cmdText: string, executeImmediately?: boolean) => void;
     sendKey: (seq: string) => void;
+    focus: () => void;
   } | null>(null);
 
   const [showCommands, setShowCommands] = useState(false);
@@ -145,6 +151,7 @@ export function TerminalPane({
       },
     });
     const fitAddon = new FitAddon();
+    fitAddonRef.current = fitAddon;
     term.loadAddon(fitAddon);
     term.open(containerRef.current);
     fitAddon.fit();
@@ -306,6 +313,9 @@ export function TerminalPane({
         term.focus();
         handleInputData(seq);
       },
+      focus: () => {
+        term.focus();
+      },
     };
 
     const disposable = term.onData(handleInputData);
@@ -319,6 +329,7 @@ export function TerminalPane({
     window.visualViewport?.addEventListener('resize', onViewportResize);
 
     return () => {
+      fitAddonRef.current = null;
       terminalActionsRef.current = null;
       unsub();
       disposable.dispose();
@@ -327,6 +338,22 @@ export function TerminalPane({
       term.dispose();
     };
   }, [subscribeOutput]);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      fitAddonRef.current?.fit();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [showTouchBar, keyboardFocusMode]);
+
+  const handleToggleTouchBar = () => {
+    const next = !showTouchBar;
+    setShowTouchBar(next);
+    if (next) {
+      terminalActionsRef.current?.focus();
+    }
+    onToggleKeyboardFocus?.(next);
+  };
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#090d16]">
@@ -354,13 +381,14 @@ export function TerminalPane({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowTouchBar((v) => !v)}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={handleToggleTouchBar}
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition ${
               showTouchBar
                 ? 'border-emerald-500 bg-emerald-600/90 text-white'
                 : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
-            title="Mostrar u ocultar barra de teclas táctiles para iPad"
+            title="Activar/desactivar teclado táctil iPad y modo enfoque"
           >
             <Keyboard className="h-3.5 w-3.5" />
             Teclado iPad
@@ -384,7 +412,7 @@ export function TerminalPane({
               ? `Comandos Bash (${BASH_COMMANDS.length})`
               : `Comandos PowerShell (${POWERSHELL_COMMANDS.length})`}
           </button>
-          {onRestartLab && (
+          {!keyboardFocusMode && onRestartLab && (
             <button
               type="button"
               onClick={onRestartLab}
@@ -395,7 +423,7 @@ export function TerminalPane({
               Reiniciar
             </button>
           )}
-          {!isStandalone && onPopOut && (
+          {!keyboardFocusMode && !isStandalone && onPopOut && (
             <button
               type="button"
               onClick={onPopOut}
@@ -505,7 +533,7 @@ export function TerminalPane({
       <div ref={containerRef} className="min-h-0 flex-1" />
 
       {showTouchBar && (
-        <div className="flex items-center gap-1.5 overflow-x-auto border-t border-slate-800 bg-slate-900/95 px-2.5 py-2">
+        <div className="sticky bottom-0 z-10 flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-slate-800 bg-slate-900/95 px-2.5 py-2">
           {[
             { label: 'Tab', seq: '\t', accent: true },
             { label: '↑', seq: '\x1b[A', accent: false },

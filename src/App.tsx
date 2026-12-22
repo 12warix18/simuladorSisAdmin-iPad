@@ -510,7 +510,13 @@ function MainWorkspace() {
           </Suspense>
         </main>
       ) : (
-        <main className={`grid min-h-0 flex-1 grid-cols-12 ${keyboardFocusActive ? 'gap-0 p-1.5' : 'gap-3 p-3'}`}>
+        <main
+          className={`grid min-h-0 flex-1 grid-cols-12 ${
+            keyboardFocusActive
+              ? 'grid-rows-[minmax(0,2fr)_minmax(0,3fr)] gap-2 p-2 md:grid-rows-1'
+              : 'gap-3 p-3'
+          }`}
+        >
           {/* Sidebar de Laboratorios con menú SO y Nivel */}
           {!keyboardFocusActive && (
           <aside className="col-span-12 flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900 lg:col-span-3">
@@ -685,10 +691,13 @@ function MainWorkspace() {
           )}
 
           {/* Guía del Laboratorio */}
-          {!keyboardFocusActive && (
           <section
             className={`col-span-12 min-h-0 ${
-              showRightPane ? 'lg:col-span-4' : 'lg:col-span-9'
+              keyboardFocusActive
+                ? 'md:col-span-5'
+                : showRightPane
+                  ? 'lg:col-span-4'
+                  : 'lg:col-span-9'
             }`}
           >
             {activeLab && (
@@ -717,65 +726,14 @@ function MainWorkspace() {
               />
             )}
           </section>
-          )}
 
           {/* Terminal / Editor acoplado */}
           {showRightPane && (
             <section
               className={`col-span-12 flex min-h-0 flex-col gap-1.5 ${
-                keyboardFocusActive ? 'lg:col-span-12' : 'lg:col-span-5'
+                keyboardFocusActive ? 'md:col-span-7' : 'lg:col-span-5'
               }`}
             >
-              {keyboardFocusActive && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/95 px-2.5 py-1.5 text-xs">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-semibold text-white">
-                      {session.activeIncident
-                        ? `${session.activeIncident.code}: ${session.activeIncident.title}`
-                        : session.activeChaos
-                          ? `Avería ${session.activeChaos.os.toUpperCase()}`
-                          : activeLab?.title ?? 'Terminal'}
-                    </span>
-                    {roadmapContext && (
-                      <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                        {roadmapContext.stepNumber}/{roadmapContext.totalSteps}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void gradeLab()}
-                      disabled={grading}
-                      className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      {grading ? 'Evaluando...' : 'Comprobar'}
-                    </button>
-                    {roadmapContext && (
-                      <button
-                        type="button"
-                        onClick={() => void handleNextRoadmapLab()}
-                        disabled={startingLab || grading}
-                        className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-                      >
-                        {roadmapContext.hasNext ? 'Siguiente →' : 'Fin ruta'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setManualKeyboardFocus(false);
-                        setFocusDismissed(true);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Ver guía
-                    </button>
-                  </div>
-                </div>
-              )}
               {!keyboardFocusActive && !terminalPopped && !editorPopped && (
                 <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1 text-xs">
                   <button

@@ -513,7 +513,7 @@ function MainWorkspace() {
         <main
           className={`grid min-h-0 flex-1 grid-cols-12 ${
             keyboardFocusActive
-              ? 'grid-rows-[minmax(0,2fr)_minmax(0,3fr)] gap-2 p-2 md:grid-rows-1'
+              ? 'grid-rows-[minmax(0,2fr)_minmax(0,3fr)] gap-2 p-2'
               : 'gap-3 p-3'
           }`}
         >
@@ -694,7 +694,7 @@ function MainWorkspace() {
           <section
             className={`col-span-12 min-h-0 ${
               keyboardFocusActive
-                ? 'md:col-span-5'
+                ? ''
                 : showRightPane
                   ? 'lg:col-span-4'
                   : 'lg:col-span-9'
@@ -731,7 +731,7 @@ function MainWorkspace() {
           {showRightPane && (
             <section
               className={`col-span-12 flex min-h-0 flex-col gap-1.5 ${
-                keyboardFocusActive ? 'md:col-span-7' : 'lg:col-span-5'
+                keyboardFocusActive ? '' : 'lg:col-span-5'
               }`}
             >
               {!keyboardFocusActive && !terminalPopped && !editorPopped && (

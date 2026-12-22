@@ -29,7 +29,7 @@ export function CreditsModal({ onClose }: CreditsModalProps) {
               Desarrollador
             </p>
             <div className="mt-1.5 flex items-center justify-between gap-2">
-              <span className="text-base font-bold text-white">12warix18</span>
+              <span className="text-base font-bold text-white">Héctor Sierra</span>
               <a
                 href="https://github.com/12warix18"
                 target="_blank"

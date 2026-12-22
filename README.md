@@ -29,5 +29,5 @@ npm run build    # Compila TypeScript, Vite y genera dist/sw.js para uso offline
 ```
 
 ## Créditos
-- **Desarrollador:** [12warix18](https://github.com/12warix18)
+- **Desarrollador:** Héctor Sierra ([GitHub](https://github.com/12warix18))
 - **Tecnologías:** React, TypeScript, Tailwind CSS, xterm.js, CodeMirror, Vite y Service Worker PWA.

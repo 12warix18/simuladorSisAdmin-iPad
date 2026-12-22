@@ -9,6 +9,7 @@ import {
   Flame,
   Globe,
   GraduationCap,
+  Info,
   Layers,
   Map as MapIcon,
   Monitor,
@@ -56,6 +57,9 @@ const TrainingHubView = lazy(() =>
 );
 const UserSyncModal = lazy(() =>
   import('./components/UserSyncModal').then((m) => ({ default: m.UserSyncModal }))
+);
+const CreditsModal = lazy(() =>
+  import('./components/CreditsModal').then((m) => ({ default: m.CreditsModal }))
 );
 
 function ViewFallback() {
@@ -179,6 +183,7 @@ function MainWorkspace() {
   const [rightTab, setRightTab] = useState<'terminal' | 'editor' | 'topology'>('terminal');
   const [showExplainer, setShowExplainer] = useState(false);
   const [showUserSync, setShowUserSync] = useState(false);
+  const [showCredits, setShowCredits] = useState(false);
   const [activeUser, setActiveUser] = useState(() => getActiveUser());
   const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(null);
   const [labSearch, setLabSearch] = useState('');
@@ -416,6 +421,16 @@ function MainWorkspace() {
           >
             <BookOpenCheck className="h-3.5 w-3.5 text-sky-400" />
             Explicar Comando
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowCredits(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            title="Créditos y desarrollador"
+          >
+            <Info className="h-3.5 w-3.5 text-sky-400" />
+            Créditos
           </button>
 
           <span
@@ -841,6 +856,12 @@ function MainWorkspace() {
               syncFromStore();
             }}
           />
+        </Suspense>
+      )}
+
+      {showCredits && (
+        <Suspense fallback={null}>
+          <CreditsModal onClose={() => setShowCredits(false)} />
         </Suspense>
       )}
     </div>

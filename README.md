@@ -27,3 +27,7 @@ npm run dev      # Servidor de desarrollo en http://localhost:5173
 npm test         # Ejecuta la batería de tests (tsx --test tests/*.test.ts)
 npm run build    # Compila TypeScript, Vite y genera dist/sw.js para uso offline
 ```
+
+## Créditos
+- **Desarrollador:** [12warix18](https://github.com/12warix18)
+- **Tecnologías:** React, TypeScript, Tailwind CSS, xterm.js, CodeMirror, Vite y Service Worker PWA.

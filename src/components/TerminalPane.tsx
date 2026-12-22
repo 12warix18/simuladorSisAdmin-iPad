@@ -55,6 +55,41 @@ function longestCommonPrefix(items: string[], caseInsensitive = false): string {
   return prefix;
 }
 
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      dp[j] =
+        a[i - 1] === b[j - 1]
+          ? prev
+          : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function suggestClosestCommand(inputCmd: string, catalog: string[], caseInsensitive = false): string[] {
+  const clean = inputCmd.trim();
+  if (!clean) return [];
+  const norm = caseInsensitive ? clean.toLowerCase() : clean;
+  const maxDist = norm.length <= 4 ? 1 : norm.length <= 8 ? 2 : 3;
+  return catalog
+    .map((candidate) => ({
+      candidate,
+      dist: levenshtein(norm, caseInsensitive ? candidate.toLowerCase() : candidate),
+    }))
+    .filter((x) => x.dist > 0 && x.dist <= maxDist)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 3)
+    .map((x) => x.candidate);
+}
+
 export function TerminalPane({
   activeLab,
   session,
@@ -106,6 +141,7 @@ export function TerminalPane({
   } | null>(null);
 
   const [showCommands, setShowCommands] = useState(false);
+  const [lastExitCode, setLastExitCode] = useState<number>(0);
   const [showTouchBar, setShowTouchBar] = useState(() => {
     if (typeof window === 'undefined') return false;
     return (
@@ -157,17 +193,54 @@ export function TerminalPane({
     fitAddon.fit();
 
     let buffer = '';
+    let cursorPos = 0;
     const history: string[] = [];
     let histIdx = -1;
     let busy = false;
 
+    const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
+
+    const getPromptCols = (prompt: string) => {
+      const lastLine = stripAnsi(prompt).split(/\r?\n/).pop() ?? '';
+      return lastLine.length;
+    };
+
     const writePrompt = () => {
+      buffer = '';
+      cursorPos = 0;
       term.write(getPromptRef.current());
     };
 
+    const renderLine = (newBuffer: string, newCursorPos: number) => {
+      const prompt = getPromptRef.current();
+      const promptLen = getPromptCols(prompt);
+      const cols = Math.max(10, term.cols);
+      const prevRow = Math.floor((promptLen + cursorPos) / cols);
+
+      if (prevRow > 0) {
+        term.write(`\x1b[${prevRow}A`);
+      }
+      term.write('\r\x1b[J');
+
+      buffer = newBuffer;
+      cursorPos = Math.max(0, Math.min(newBuffer.length, newCursorPos));
+      term.write(`${prompt}${buffer}`);
+
+      if (cursorPos < buffer.length) {
+        const totalEnd = promptLen + buffer.length;
+        const endRow = totalEnd === 0 ? 0 : Math.floor((totalEnd - 1) / cols);
+        const targetTotal = promptLen + cursorPos;
+        const targetRow = Math.floor(targetTotal / cols);
+        const targetCol = targetTotal % cols;
+        const rowsUp = endRow - targetRow;
+        term.write(
+          `${rowsUp > 0 ? `\x1b[${rowsUp}A` : ''}\r${targetCol > 0 ? `\x1b[${targetCol}C` : ''}`
+        );
+      }
+    };
+
     const replaceLine = (text: string) => {
-      buffer = text;
-      term.write(`\r\x1b[K${getPromptRef.current()}${text}`);
+      renderLine(text, text.length);
     };
 
     const envLabel = session?.activeChaos
@@ -185,6 +258,7 @@ export function TerminalPane({
 
     const unsub = subscribeOutput((text) => {
       buffer = '';
+      cursorPos = 0;
       term.write(text);
     });
 
@@ -194,12 +268,33 @@ export function TerminalPane({
         if (line.trim()) {
           history.push(line);
           const res = await onRunRef.current(line);
+          setLastExitCode(res.exitCode);
           if (res.clear) {
             term.write('\x1b[2J\x1b[H');
-          } else if (res.output) {
-            const formatted = res.output.replace(/\r?\n/g, '\r\n');
-            const colored = res.exitCode !== 0 ? `\x1b[31m${formatted}\x1b[0m` : formatted;
-            term.write(`${colored}\r\n`);
+          } else {
+            if (res.output) {
+              const formatted = res.output.replace(/\r?\n/g, '\r\n');
+              const colored = res.exitCode !== 0 ? `\x1b[31m${formatted}\x1b[0m` : formatted;
+              term.write(`${colored}\r\n`);
+            } else if (res.exitCode !== 0) {
+              term.write(`\x1b[31m[error: el comando finalizó con código de salida ${res.exitCode}]\x1b[0m\r\n`);
+            }
+
+            const isNotFound =
+              res.exitCode === 127 ||
+              /command not found|no reconocido/i.test(res.output || '');
+            if (isNotFound) {
+              const typedCmd = line.trim().split(/\s+/)[0] ?? '';
+              const catalog = isLinuxRef.current
+                ? ALL_BASH_COMMAND_NAMES
+                : ALL_POWERSHELL_COMMAND_NAMES;
+              const suggestions = suggestClosestCommand(typedCmd, catalog, !isLinuxRef.current);
+              if (suggestions.length > 0) {
+                term.write(
+                  `\x1b[33m¿Quisiste decir: ${suggestions.join(', ')}?\x1b[90m (usa Tab para autocompletar)\x1b[0m\r\n`
+                );
+              }
+            }
           }
         }
       } finally {
@@ -226,9 +321,40 @@ export function TerminalPane({
         replaceLine(history[history.length - 1 - histIdx] ?? '');
         return;
       }
+      if (data === '\x1b[D') {
+        if (cursorPos > 0) {
+          renderLine(buffer, cursorPos - 1);
+        }
+        return;
+      }
+      if (data === '\x1b[C') {
+        if (cursorPos < buffer.length) {
+          renderLine(buffer, cursorPos + 1);
+        }
+        return;
+      }
+      if (data === '\x1b[H' || data === '\x01') {
+        if (cursorPos > 0) renderLine(buffer, 0);
+        return;
+      }
+      if (data === '\x1b[F' || data === '\x05') {
+        if (cursorPos < buffer.length) renderLine(buffer, buffer.length);
+        return;
+      }
+      if (data === '\x1b[3~') {
+        if (cursorPos < buffer.length) {
+          const next = buffer.slice(0, cursorPos) + buffer.slice(cursorPos + 1);
+          renderLine(next, cursorPos);
+        }
+        return;
+      }
       if (data === '\x0c') {
         term.write('\x1b[2J\x1b[H');
-        term.write(`${getPromptRef.current()}${buffer}`);
+        const savedBuf = buffer;
+        const savedPos = cursorPos;
+        buffer = '';
+        cursorPos = 0;
+        renderLine(savedBuf, savedPos);
         return;
       }
 
@@ -277,21 +403,29 @@ export function TerminalPane({
         if (ch === '\r' || ch === '\n') {
           const cmd = buffer;
           buffer = '';
+          cursorPos = 0;
           histIdx = -1;
           term.write('\r\n');
           void runLine(cmd);
           return;
         } else if (ch === '\x7f' || ch === '\b') {
-          if (buffer.length > 0) {
-            buffer = buffer.slice(0, -1);
-            term.write('\b \b');
+          if (cursorPos > 0) {
+            const next = buffer.slice(0, cursorPos - 1) + buffer.slice(cursorPos);
+            renderLine(next, cursorPos - 1);
           }
         } else if (ch === '\x03') {
           buffer = '';
+          cursorPos = 0;
           term.write(`^C\r\n${getPromptRef.current()}`);
         } else if (ch >= ' ') {
-          buffer += ch;
-          term.write(ch);
+          if (cursorPos === buffer.length) {
+            buffer += ch;
+            cursorPos += 1;
+            term.write(ch);
+          } else {
+            const next = buffer.slice(0, cursorPos) + ch + buffer.slice(cursorPos);
+            renderLine(next, cursorPos + 1);
+          }
         }
       }
     };
@@ -304,6 +438,7 @@ export function TerminalPane({
         if (executeImmediately) {
           const toRun = cmdText;
           buffer = '';
+          cursorPos = 0;
           histIdx = -1;
           term.write('\r\n');
           void runLine(toRun);
@@ -376,7 +511,20 @@ export function TerminalPane({
               Sandbox Bash (Tab + man)
             </span>
           )}
-          <span className="h-2 w-2 rounded-full bg-emerald-400" title="Motor Web activo" />
+          <span
+            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+              lastExitCode === 0
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'bg-rose-500/20 text-rose-300'
+            }`}
+            title={
+              lastExitCode === 0
+                ? 'Último comando ejecutado correctamente (exit 0)'
+                : `Último comando falló con código ${lastExitCode}`
+            }
+          >
+            {lastExitCode === 0 ? '✓ 0' : `✗ exit ${lastExitCode}`}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -536,6 +684,8 @@ export function TerminalPane({
         <div className="sticky bottom-0 z-10 flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-slate-800 bg-slate-900/95 px-2.5 py-2">
           {[
             { label: 'Tab', seq: '\t', accent: true },
+            { label: '←', seq: '\x1b[D', accent: false },
+            { label: '→', seq: '\x1b[C', accent: false },
             { label: '↑', seq: '\x1b[A', accent: false },
             { label: '↓', seq: '\x1b[B', accent: false },
             { label: 'Ctrl+C', seq: '\x03', accent: true },

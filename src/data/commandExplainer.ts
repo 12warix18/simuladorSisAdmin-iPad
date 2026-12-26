@@ -1,3 +1,6 @@
+import { BASH_COMMANDS } from './bashCommands';
+import { POWERSHELL_COMMANDS } from './powershellCommands';
+
 export interface ExplainedToken {
   token: string;
   meaning: string;
@@ -6,6 +9,10 @@ export interface ExplainedToken {
 export interface ExplainedStage {
   command: string;
   summary: string;
+  syntax?: string;
+  example?: string;
+  env?: 'linux' | 'windows';
+  availableOptions?: Array<{ flag: string; desc: string }>;
   parts: ExplainedToken[];
 }
 
@@ -518,9 +525,23 @@ export function explainCommand(input: string): CommandExplainResult {
       });
     });
 
+    const lookupCmd = (tokens[0] ?? '').toLowerCase();
+    const bashEntry = BASH_COMMANDS.find((c) => c.cmd.toLowerCase() === lookupCmd);
+    const psEntry = !bashEntry
+      ? POWERSHELL_COMMANDS.find((c) => c.cmd.toLowerCase() === lookupCmd)
+      : undefined;
+    const catalogEntry = bashEntry ?? psEntry;
+    const availableOptions = kb
+      ? Object.entries(kb.flags).map(([flag, desc]) => ({ flag, desc }))
+      : [];
+
     return {
       command: stage,
-      summary: kb?.summary ?? `Ejecuta '${tokens[0] ?? stage}'.`,
+      summary: kb?.summary ?? catalogEntry?.desc ?? `Ejecuta '${tokens[0] ?? stage}'.`,
+      syntax: catalogEntry?.syntax,
+      example: catalogEntry?.example,
+      env: psEntry ? 'windows' : 'linux',
+      availableOptions,
       parts,
     };
   });

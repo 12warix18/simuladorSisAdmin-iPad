@@ -182,6 +182,7 @@ function MainWorkspace() {
   const [mode, setMode] = useState<'labs' | 'incidents' | 'training' | 'roadmaps' | 'practice' | 'exam' | 'stats'>('labs');
   const [rightTab, setRightTab] = useState<'terminal' | 'editor' | 'topology'>('terminal');
   const [showExplainer, setShowExplainer] = useState(false);
+  const [explainerInitialCmd, setExplainerInitialCmd] = useState<string | undefined>(undefined);
   const [showUserSync, setShowUserSync] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
   const [activeUser, setActiveUser] = useState(() => getActiveUser());
@@ -415,7 +416,10 @@ function MainWorkspace() {
           </button>
 
           <button
-            onClick={() => setShowExplainer(true)}
+            onClick={() => {
+              setExplainerInitialCmd(undefined);
+              setShowExplainer(true);
+            }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
             title="Explicador de comandos y chuleta rápida"
           >
@@ -727,6 +731,10 @@ function MainWorkspace() {
                 lastChecks={session.lastChecks ?? []}
                 roadmapContext={roadmapContext}
                 onNextRoadmapLab={handleNextRoadmapLab}
+                onExplainCommand={(cmd) => {
+                  setExplainerInitialCmd(cmd);
+                  setShowExplainer(true);
+                }}
                 onStartOrReset={() =>
                   session.activeIncident
                     ? void startIncident(session.activeIncident.id)
@@ -803,6 +811,10 @@ function MainWorkspace() {
                       setManualKeyboardFocus(next);
                       setFocusDismissed(!next);
                     }}
+                    onExplainCommand={(cmd) => {
+                      setExplainerInitialCmd(cmd);
+                      setShowExplainer(true);
+                    }}
                     onRunCommand={runTerminalCommand}
                     subscribeOutput={subscribeTerminalOutput}
                     onPopOut={() => openPopout('terminal', 'sysadmin-terminal-win')}
@@ -837,6 +849,7 @@ function MainWorkspace() {
       {showExplainer && (
         <Suspense fallback={null}>
           <CommandExplainerModal
+            initialCommand={explainerInitialCmd}
             onClose={() => setShowExplainer(false)}
             onTryCommand={handleTryCheatCommand}
           />

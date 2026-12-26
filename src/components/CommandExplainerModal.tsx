@@ -1,20 +1,37 @@
 import { BookMarked, Play, Search, TerminalSquare, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CERT_CHEAT_SHEETS } from '../data/cheatSheetsData';
 import { CHEAT_SHEET, explainCommand, type ExplainedStage } from '../data/commandExplainer';
 
 interface CommandExplainerModalProps {
+  initialCommand?: string;
   onClose: () => void;
   onTryCommand?: (cmd: string, env: 'linux' | 'windows') => void;
 }
 
-export function CommandExplainerModal({ onClose, onTryCommand }: CommandExplainerModalProps) {
-  const [command, setCommand] = useState('find /lab/bin_audit -type f -perm -4000 | xargs chmod u-s');
+const DEFAULT_SAMPLE = 'find /lab/bin_audit -type f -perm -4000 | xargs chmod u-s';
+
+export function CommandExplainerModal({
+  initialCommand,
+  onClose,
+  onTryCommand,
+}: CommandExplainerModalProps) {
+  const startCmd = initialCommand?.trim() || DEFAULT_SAMPLE;
+  const [command, setCommand] = useState(startCmd);
   const [stages, setStages] = useState<ExplainedStage[]>(() =>
-    explainCommand('find /lab/bin_audit -type f -perm -4000 | xargs chmod u-s').stages
+    explainCommand(startCmd).stages
   );
   const [tab, setTab] = useState<'explain' | 'cheatsheet'>('explain');
   const [selectedCert, setSelectedCert] = useState<string>(CERT_CHEAT_SHEETS[0].cert);
+
+  useEffect(() => {
+    if (initialCommand?.trim()) {
+      const clean = initialCommand.trim();
+      setCommand(clean);
+      setStages(explainCommand(clean).stages);
+      setTab('explain');
+    }
+  }, [initialCommand]);
 
   const runExplain = (cmdToExplain: string) => {
     setStages(explainCommand(cmdToExplain).stages);
@@ -124,6 +141,65 @@ export function CommandExplainerModal({ onClose, onTryCommand }: CommandExplaine
                         </div>
                       ))}
                     </div>
+
+                    {(st.syntax || st.example) && (
+                      <div className="mt-3 space-y-1.5 rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-xs">
+                        {st.syntax && (
+                          <div>
+                            <span className="font-semibold text-slate-400">Sintaxis: </span>
+                            <code className="font-mono text-sky-300">{st.syntax}</code>
+                          </div>
+                        )}
+                        {st.example && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-semibold text-slate-400">Ejemplo: </span>
+                              <code className="font-mono text-emerald-300">{st.example}</code>
+                            </div>
+                            {onTryCommand && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onTryCommand(st.example!, st.env ?? 'linux');
+                                  onClose();
+                                }}
+                                className="inline-flex shrink-0 items-center gap-1 rounded bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                              >
+                                <Play className="h-3 w-3" />
+                                Probar ejemplo
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {st.availableOptions && st.availableOptions.length > 0 && (
+                      <div className="mt-3">
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                          Opciones y flags principales (toca una para añadirla y analizar)
+                        </p>
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                          {st.availableOptions.map((opt) => (
+                            <button
+                              key={opt.flag}
+                              type="button"
+                              onClick={() => {
+                                const updated = `${command.trim()} ${opt.flag}`.trim();
+                                setCommand(updated);
+                                runExplain(updated);
+                              }}
+                              className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-left text-xs hover:border-sky-500/50"
+                            >
+                              <code className="shrink-0 font-mono font-semibold text-amber-300">
+                                {opt.flag}
+                              </code>
+                              <span className="text-slate-300">{opt.desc}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

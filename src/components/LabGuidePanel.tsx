@@ -33,6 +33,7 @@ interface LabGuidePanelProps {
   lastChecks: LabCheckResult[];
   roadmapContext?: RoadmapContext | null;
   onNextRoadmapLab?: () => Promise<void>;
+  onExplainCommand?: (cmd: string) => void;
   onStartOrReset: () => void;
   onRevealIncidentHint?: () => void;
   onGrade: () => Promise<void>;
@@ -49,6 +50,7 @@ export function LabGuidePanel({
   lastChecks,
   roadmapContext,
   onNextRoadmapLab,
+  onExplainCommand,
   onStartOrReset,
   onRevealIncidentHint,
   onGrade,
@@ -374,13 +376,24 @@ export function LabGuidePanel({
           <p className="leading-relaxed text-slate-300">{lab.theory.summary}</p>
           <div className="mt-3 space-y-1.5">
             {lab.theory.keyCommands.map((k) => (
-              <div
+              <button
                 key={k.cmd}
-                className="flex flex-col gap-0.5 rounded bg-slate-900 px-2.5 py-1.5 text-xs"
+                type="button"
+                onClick={() => onExplainCommand?.(k.cmd)}
+                className="flex w-full items-start justify-between gap-2 rounded border border-slate-800/80 bg-slate-900 px-2.5 py-2 text-left text-xs transition hover:border-sky-500/50 hover:bg-slate-800/80"
+                title="Pulsa para ver explicación detallada y opciones"
               >
-                <code className="font-mono text-emerald-300">{k.cmd}</code>
-                <span className="text-slate-400">{k.desc}</span>
-              </div>
+                <div className="min-w-0 flex-1">
+                  <code className="block font-mono text-emerald-300">{k.cmd}</code>
+                  <span className="mt-0.5 block text-slate-400">{k.desc}</span>
+                </div>
+                {onExplainCommand && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+                    <HelpCircle className="h-3 w-3" />
+                    Explicar
+                  </span>
+                )}
+              </button>
             ))}
           </div>
         </section>

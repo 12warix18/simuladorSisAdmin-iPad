@@ -40,6 +40,7 @@ interface TerminalPaneProps {
   onRestartLab?: () => void;
   keyboardFocusMode?: boolean;
   onToggleKeyboardFocus?: (active?: boolean) => void;
+  onExplainCommand?: (cmd: string) => void;
 }
 
 function longestCommonPrefix(items: string[], caseInsensitive = false): string {
@@ -104,6 +105,7 @@ export function TerminalPane({
   onRestartLab,
   keyboardFocusMode = false,
   onToggleKeyboardFocus,
+  onExplainCommand,
 }: TerminalPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -654,19 +656,31 @@ export function TerminalPane({
                   </div>
                   <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-400">{entry.desc}</p>
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    terminalActionsRef.current?.insertText(
-                      isLinuxEnv ? `man ${entry.cmd}` : `Get-Help ${entry.cmd}`,
-                      true
-                    )
-                  }
-                  className="shrink-0 rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-sky-300 hover:bg-slate-700"
-                  title={isLinuxEnv ? `Ver manual: man ${entry.cmd}` : `Ver ayuda: Get-Help ${entry.cmd}`}
-                >
-                  {isLinuxEnv ? 'man' : 'help'}
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  {onExplainCommand && (
+                    <button
+                      type="button"
+                      onClick={() => onExplainCommand(entry.example || entry.cmd)}
+                      className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                      title={`Explicar comando y opciones de ${entry.cmd}`}
+                    >
+                      Explicar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      terminalActionsRef.current?.insertText(
+                        isLinuxEnv ? `man ${entry.cmd}` : `Get-Help ${entry.cmd}`,
+                        true
+                      )
+                    }
+                    className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-sky-300 hover:bg-slate-700"
+                    title={isLinuxEnv ? `Ver manual: man ${entry.cmd}` : `Ver ayuda: Get-Help ${entry.cmd}`}
+                  >
+                    {isLinuxEnv ? 'man' : 'help'}
+                  </button>
+                </div>
               </div>
             ))}
             {filteredCommands.length === 0 && (
